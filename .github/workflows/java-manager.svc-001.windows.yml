@@ -1,0 +1,62 @@
+name: java-manager/svc-001 verify on Windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-windows:
+    name: Windows (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest 
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust (stable, edition 2024)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          architecture: x64
+
+      - name: Confirm toolchain
+        shell: pwsh
+        run: |
+          rustc --version
+          cargo --version
+          java -version
+          echo "JAVA_HOME=$env:JAVA_HOME"
+
+      - name: Run verify.ps1
+        shell: pwsh
+        run: |
+          Set-Location java-manager/svc-001/window
+          powershell -ExecutionPolicy Bypass -File .\verify.ps1 2>&1 |
+            Tee-Object -FilePath verify-console.log
+
+      - name: Upload verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-verify-logs-${{ matrix.os }}-${{ github.run_id }}
+          path: |
+            java-manager/svc-001/window/verify-console.log
+            java-manager/svc-001/window/logs/
+          if-no-files-found: error
+          retention-days: 14
